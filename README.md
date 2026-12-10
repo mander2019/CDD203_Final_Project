@@ -43,7 +43,34 @@ Replace the diagram above with a project-specific visual if needed. The visual s
 
 | Dataset/source | Description | Access or citation | License/notes |
 |---|---|---|---|
-| [Name] | [What it contains and its size] | [URL or reference] | [License/usage notes] |
+| sci-Plex (Srivatsan et al., Science 2020) | Single-cell drug screen: 3 human cancer cell lines (A549, K562, MCF7), 188 compounds, 4 doses each, ~650,000 cells | https://exampledata.scverse.org/pertpy/sciplex3.h5ad | Single .h5ad file, 6.2 GB; not committed to this repo, see Getting the data below |
+
+### Getting the data
+
+Anyone recreating this work needs one file: `sciplex3.h5ad` (AnnData / HDF5 format, not a CSV), 6.2 GB. Download it into a `data/` folder at the top of the repo. Do not commit it — `data/` is in `.gitignore`. The file is too large for git and for GitHub large-file storage, so the repo stores a download step instead of the data itself.
+
+```bash
+mkdir -p data
+curl -L -C - -o data/sciplex3.h5ad https://exampledata.scverse.org/pertpy/sciplex3.h5ad
+```
+
+The `-C -` flag lets the download resume if your connection drops. Expect it to take a while — the file is 6.2 GB.
+
+Check it downloaded fully: it should be exactly 6,173,002,140 bytes (`ls -lh data/sciplex3.h5ad`). If not, run the command again and it will resume.
+
+A smaller alternative of the same experiment is available from the scPerturb collection on Zenodo (2.5 GB): https://zenodo.org/records/7041849/files/SrivatsanTrapnell2020_sciplex3.h5ad?download=1
+
+Then open it with Python and `scanpy` (`pip install scanpy`):
+
+```python
+import scanpy as sc
+adata = sc.read_h5ad("data/sciplex3.h5ad")
+print(adata)
+```
+
+You should see about 580,000 cells with drug, dose, and cell-line labels. From here, the analysis builds an averaged per-condition table and trains on that — not on the raw 6.2 GB file directly.
+
+On a Mac, do not download into `~/Downloads` if that folder is synced to iCloud; a 6.2 GB file will try to sync. Use the repo `data/` folder, or another local folder outside iCloud.
 
 Describe:
 
