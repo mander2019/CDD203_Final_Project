@@ -15,7 +15,7 @@ presentation/*.pdf
 *.out
 *.snm
 *.toc
-*.synctex.gz
+*.synctex.*
 *.fls
 *.fdb_latexmk
 *.dvi
