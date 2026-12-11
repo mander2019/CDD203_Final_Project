@@ -1,0 +1,186 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme[progressbar=foot]{metropolis}
+\setbeamertemplate{navigation symbols}{}
+
+% UCSF brand colors (identity.ucsf.edu): Navy #052049, Teal #058488.
+\definecolor{ucsfnavy}{HTML}{052049}
+\definecolor{ucsfteal}{HTML}{058488}
+\definecolor{ucsflightnavy}{HTML}{E6E9ED}
+\setbeamercolor{palette primary}{bg=ucsfnavy, fg=white}
+\setbeamercolor{frametitle}{bg=ucsfnavy, fg=white}
+\setbeamercolor{progress bar}{fg=ucsfteal, bg=ucsflightnavy}
+\setbeamercolor{structure}{fg=ucsfteal}
+
+\title{Single-Cell Drug Response in Transcriptomics}
+\subtitle{Unity and Divergence}
+\author{Matthew Anderson}
+\institute{UCSF}
+\date{December 11, 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  \note{Introduce the project in one sentence: we are looking at how individual cells respond to drugs, using a dataset where each cell was treated with one drug and its genes were read out. The point is to go beyond averages and see what happens cell by cell.}
+\end{frame}
+
+\begin{frame}{The gap: transcriptomics for understanding drug response}
+  \begin{itemize}
+    \item Drug response can be analyzed for populations and for individuals. Averages can hide the underlying response distribution
+    \item sci-Plex 3 is a gene expression dataset
+    \begin{itemize}
+      \item 188 drugs x 4 doses + vehicle x 3 cell lines
+      \item Each condition replicated
+    \end{itemize}
+    \item For each cell the assay gives a picture of what genes are being expressed (via RNA in the cell)
+    \item Data preparation: QC, normalize expression, average, subtract vehicle from dosed cells
+  \end{itemize}
+  \note{Most drug studies report an average over thousands of cells. The problem is the average hides variation. Maybe half the cells respond strongly and half do not respond at all, but the average looks like a medium response. Or the cells that die are invisible in the average because they are gone. sci-Plex 3 has the data to answer this: the full transcriptome of each individual cell, across 188 drugs, 4 doses, and 3 cell lines. No one has mapped the dose response, the line dependence, or the dying cells at single-cell resolution. This project does that mapping.}
+\end{frame}
+
+\begin{frame}{Methods}
+  \begin{itemize}
+    \item QC: drop cells above a per-line mitochondrial threshold (from untreated cells). 1.8\% out.
+    \item Normalize: scale to 10,000 counts, log. Average per condition. Response is (dosed - vehicle).
+    \item Mechanism analysis: 200 genes. Logistic regression, random forest, neural net. Tested on new drugs.
+    \item Single cells: per-cell scores, clustering, dying-cell gene changes.
+  \end{itemize}
+  \note{Walk through the pipeline in plain terms. First, quality control: we drop cells that look dead or dying, using a cutoff set from untreated cells, not an arbitrary number. That removed 10,247 cells, 1.8 percent, leaving 571,530. Then we normalize so cells are comparable: scale each cell to 10,000 total counts and take the log. Then we average each condition, keeping the 12,965 genes detected in at least 1 percent of cells, and subtract the untreated control for the same cell line, which gives the drug response. The two replicates agree well, median correlation 0.956, so the data are reliable. Then we run four analyses. The mechanism classifier uses the 200 most variable genes, logistic regression, random forest, and a neural net, predicting the pathway from the response, compared against Morgan-fingerprint baselines, with grouped 5-fold cross-validation by drug. The single-cell work uses a per-cell score against vehicle, responder fractions, and clustering. Dying-cell differences use a Wilcoxon test with a Benjamini-Hochberg correction.}
+\end{frame}
+
+\begin{frame}{Low dimensional representation}
+  \begin{columns}
+    \column{0.52\textwidth}
+    \begin{itemize}
+      \item Raw expression separates three lines
+      \item Vehicle (black diamonds) sits inside its own line's cloud.
+      \item Drug response: most drugs at most doses barely move the average
+    \end{itemize}
+    \column{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/condition_clustering/pca_x_vehicle.png}
+  \end{columns}
+  \note{The first thing to check is whether the data has obvious structure. On raw expression, the three cell lines form three separate clouds. The figure shows all 2,259 conditions, vehicle and drug-treated. The untreated conditions, marked as black diamonds, sit inside their own line's cloud, which is a good sanity check. On drug response, most drugs barely move the average, and only a few move it a lot. So cell type is the biggest driver of what a cell looks like, more than the drug.}
+\end{frame}
+
+\begin{frame}{Response is better predicted by cell line than drug}
+  \begin{columns}
+    \column{0.5\textwidth}
+    \centering
+    \includegraphics[width=0.92\textwidth]{../results/condition_clustering/nn/nn_topdose.png}
+    \column{0.5\textwidth}
+    \centering
+    \includegraphics[width=0.92\textwidth]{../results/condition_clustering/nn/nn_alldoses.png}
+  \end{columns}
+  \begin{itemize}
+    \item A drug looks more like other drugs in the same cell line than the same drug in another cell line.
+  \end{itemize}
+  \note{This is a key result. A drug's effect looks more like other drugs in the same cell line than like the same drug in a different line, at top dose and across the whole dose range. The bar charts show the nearest neighbor test: for a given drug condition, what is the closest other condition? Same cell line is about 88 percent. Same drug in another line is near zero. Same drug, same line only appears in the whole-dose plot, at 7.9 percent, because at top dose each drug-line combination is a single condition. So you cannot assume a drug does the same thing in every cell type. The response depends on the cell.}
+\end{frame}
+
+\begin{frame}{Drug Repurposing - What do Drugs actually affect?}
+  \makebox[\textwidth][c]{\includegraphics[width=1.1\textwidth]{../results/mechanism/mechanism_flow.png}}
+  \vspace{-1.0cm}
+  \begin{itemize}
+    \item Features: gene expression for a given drug dose; drug chemical structure.
+    \item Labels: what the drug affects. Pathway (16 groups) and target (HDAC, JAK, Aurora).
+    \item Question: Is gene expression consistent with known drug targets?
+    \item Test: held-out drugs, never seen in training.
+  \end{itemize}
+  \note{This is the machine learning setup, in plain terms. Features are what the model gets to see: gene expression for a drug dose, and the drug's chemical structure. Labels are what the drug is known to affect: the pathway, which is the broad process, and the target, which is the specific protein. These labels come from the drug's known annotation, not from the expression data. The question is whether the expression pattern matches the known target. We test on drugs the model never saw in training, so it has to generalize to new drugs.}
+\end{frame}
+
+\begin{frame}{Predicting the drug pathway}
+  \centering
+  \includegraphics[width=0.72\textwidth]{../results/mechanism/mechanism_compare.png}
+  \begin{itemize}
+    \item Predicting: pathway, 16 groups.
+    \item Cells alone 0.40. Structure alone 0.44. Both 0.48.
+    \item Baseline (biggest group): 0.24.
+  \end{itemize}
+  \note{The model tries to predict the pathway, which has 16 groups. Cells alone get 40 percent right. Drug structure alone gets 44 percent. Both together get 48 percent. All of them beat guessing the biggest group, which would be 24 percent. The point is that both views help, and combining them is best. But 48 percent is modest, because 16 groups is a hard task and some groups are small.}
+\end{frame}
+
+\begin{frame}{Predicting the drug target}
+  \centering
+  \includegraphics[width=0.64\textwidth]{../results/mechanism/mechanism_big3_loto.png}
+  \begin{itemize}
+    \item Predicting: target (HDAC vs JAK vs Aurora)
+    \item Cell expression alone 0.67. Cell expression + drug structure 0.80
+    \item New drugs: HDAC 0.79, JAK 0.07, Aurora 0.34
+    \item Label overlap: JAKs are tyrosine kinases; Aurora is cell cycle.
+  \end{itemize}
+  \note{When we narrow the question to three targets, HDAC, JAK, and Aurora, the model does much better: 80 percent with both views, versus 67 percent with cells alone. But there is a catch. When we test on entirely new drugs, the model handles new HDAC drugs well (79 percent) but fails on new JAK and Aurora drugs. That is not just a failure. It tells us the labels overlap: JAK drugs are also tyrosine kinases, and Aurora is part of cell cycle, so the model gets confused by where the label boundaries are drawn, not by the biology.}
+\end{frame}
+
+\begin{frame}{Confident mistakes}
+  \includegraphics[width=0.80\textwidth]{../results/mechanism/mechanism_leads.png}
+  \begin{itemize}
+    \item IOX2: labeled HIF, called epigenetic in all 3 lines (~0.89).
+    \item Obatoclax: labeled cell death, called tyrosine kinase (0.96).
+    \item Label/drug mismatch. Repurposing candidate?
+  \end{itemize}
+  \note{The most interesting results are the confident mistakes. IOX2 is labeled as a HIF drug, but the model calls it epigenetic in all three cell lines, and it is about 89 percent sure. Obatoclax is labeled as a cell-death drug, but the model calls it a tyrosine kinase drug, 96 percent sure. These are leads. The drug's actual effect may not match its label. That could mean the label is incomplete, or the drug could be repurposed for a different use.}
+\end{frame}
+
+\begin{frame}{Dose response: Dacinostat in MCF7}
+  \centering
+  \includegraphics[width=0.66\textwidth]{../results/single_cell/dacinostat/dacinostat_dose_response.png}
+  \begin{itemize}
+    \item Dacinostat, strongest HDAC drug in MCF7. Median score -0.3 to 17.0.
+    \item Cell population shifts together
+    \item Big jump between 100 nM and 1000 nM.
+  \end{itemize}
+  \note{This is the single-cell dose response for Dacinostat, the strongest HDAC drug in MCF7 breast cells. The plot shows the response score for each cell at each dose. The median goes from minus 0.3 in untreated cells to 17 at the top dose, 10 micromolar. The whole population shifts together; each dose is one tight peak, not two groups. At 1000 nanomolar and above, every cell is at full effect. The big jump is between 100 and 1000 nanomolar: 11 percent past half effect at 100 nanomolar, 99 percent at 1000. So the response is graded and uniform: every cell responds, and they all respond together.}
+\end{frame}
+
+\begin{frame}{Four genes across the dose response}
+  \begin{columns}
+    \column{0.60\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/single_cell/dacinostat/dacinostat_four_genes.png}
+    \column{0.40\textwidth}
+    \begin{itemize}
+      \item Three genes upregulated: COL26A1, TEX14, CEACAM22P.
+      \item One gene downregulated: ESR1 (estrogen receptor)
+    \end{itemize}
+  \end{columns}
+  \note{Zoom in on four genes. Three turn on: COL26A1, TEX14, and CEACAM22P. Detection rises from 0 to 17 percent to 90 to 97 percent. One turns off: ESR1, the estrogen receptor, which falls from 2.38 to 0.15. The percentages are detection rates, meaning what fraction of cells have the gene turned on. COL26A1 goes from 1 percent of cells to 97 percent. ESR1 goes from 86 percent to 10 percent. The switch happens between 100 and 1000 nanomolar for all four. These are on-off switches, which makes sense: HDAC inhibitors turn on genes that were silenced.}
+\end{frame}
+
+\begin{frame}{What the dying cells lose}
+  \begin{columns}
+    \column{0.58\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/single_cell/gene_classes/de_class_median_logfc.png}
+    \column{0.42\textwidth}
+    \begin{itemize}
+      \item Chromatin regulators most affected: all 47 down.
+      \item Apoptosis, executioner, and stress genes not upregulated
+      \item Only mitochondrial rises, which is circular.
+    \end{itemize}
+  \end{columns}
+  \note{Dying cells do not turn on a death program. They go quiet. About 8,800 genes go down and only 71 go up. Chromatin regulators, the genes that control how DNA is packaged and read, are hit hardest: all 47 go down, median minus 0.36. Apoptosis genes, the classic cell-death genes, are not switched on: 207 genes, median minus 0.05, only 2 up. The executioners, CASP3, CASP7, CASP9, and BAX, are flat or slightly down. Stress genes are not switched on either. The only thing that goes up is mitochondrial genes, plus 1.40, and that is expected because dying cells are defined by having a high share of mitochondrial reads. The takeaway: dying cells shut down, they do not activate a specific program.}
+\end{frame}
+
+\begin{frame}{The dying signature is shared}
+  \begin{columns}
+    \column{0.52\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/single_cell/de_by_drug/flav_vs_ym155_k562_scatter.png}
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item Flavopiridol vs YM155, dosed for K562 cells
+      \item Expression profiles correlate (Spearman 0.56). 1,225 genes down in both.
+      \item Flavopiridol expression is more extreme
+    \end{itemize}
+  \end{columns}
+  \note{Compare dying cells from two drugs: Flavopiridol, which is very toxic, 77 percent of its cells dying, and YM155, which is less toxic, 38 percent dying, in K562. Each point in the plot is one gene. The x-axis is how much that gene changes in Flavopiridol dying cells, the y-axis is the same for YM155. The points line up along the diagonal, which means the same genes move in the same direction for both drugs. Their profiles correlate, Spearman 0.56 in K562 and 0.65 pooled, and 1,225 genes are down in both. No gene is significantly different between the two. Flavopiridol is just further along, not different: higher mitochondrial, more negative chromatin. So there is one shared death state. The drug determines how far along the path cells get, not which path they take.}
+\end{frame}
+
+\begin{frame}
+  \centering
+  {\Large Thank you}
+\end{frame}
+
+\end{document}

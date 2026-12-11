@@ -28,16 +28,10 @@
 
 [Provide a concise, high-level explanation of the approach. Explain why the selected AI/ML method is appropriate for this problem.]
 
-```mermaid
-flowchart LR
-    A[Input data] --> B[Preprocessing]
-    B --> C[Feature representation]
-    C --> D[Model or AI system]
-    D --> E[Evaluation]
-    E --> F[Output or drug discovery insight]
-```
+One group of cells were excluded from analysis:
 
-Replace the diagram above with a project-specific visual if needed. The visual should show the main data, modeling, and output steps.
+- Cells above the mitochondrial threshold for their cell type. Having a high proportion of mitochondrial genes in the cell often signals cell death. This was 10,247 cells, 1.8% of all cells in the data. The cutoffs were computed using the distribution of mitochondrial proportion in the healthy cells, stratified by cell type. They were 45% for A549, 29% for K562, and 42% for MCF7.
+
 
 ## Data
 
@@ -47,30 +41,12 @@ Replace the diagram above with a project-specific visual if needed. The visual s
 
 ### Getting the data
 
-Anyone recreating this work needs one file: `sciplex3.h5ad` (AnnData / HDF5 format, not a CSV), 6.2 GB. Download it into a `data/` folder at the top of the repo. Do not commit it — `data/` is in `.gitignore`. The file is too large for git and for GitHub large-file storage, so the repo stores a download step instead of the data itself.
+Anyone recreating this work needs one file: `sciplex3.h5ad` (AnnData / HDF5 format, not a CSV), 6.2 GB. Download it into a `data/` folder.
 
 ```bash
 mkdir -p data
 curl -L -C - -o data/sciplex3.h5ad https://exampledata.scverse.org/pertpy/sciplex3.h5ad
 ```
-
-The `-C -` flag lets the download resume if your connection drops. Expect it to take a while — the file is 6.2 GB.
-
-Check it downloaded fully: it should be exactly 6,173,002,140 bytes (`ls -lh data/sciplex3.h5ad`). If not, run the command again and it will resume.
-
-A smaller alternative of the same experiment is available from the scPerturb collection on Zenodo (2.5 GB): https://zenodo.org/records/7041849/files/SrivatsanTrapnell2020_sciplex3.h5ad?download=1
-
-Then open it with Python and `scanpy` (`pip install scanpy`):
-
-```python
-import scanpy as sc
-adata = sc.read_h5ad("data/sciplex3.h5ad")
-print(adata)
-```
-
-You should see about 580,000 cells with drug, dose, and cell-line labels. From here, the analysis builds an averaged per-condition table and trains on that — not on the raw 6.2 GB file directly.
-
-On a Mac, do not download into `~/Downloads` if that folder is synced to iCloud; a 6.2 GB file will try to sync. Use the repo `data/` folder, or another local folder outside iCloud.
 
 Describe:
 
@@ -135,9 +111,17 @@ cp .env.example .env
 ### Run the project
 
 ```bash
-# Replace with the actual command(s)
-python [path/to/main.py] [arguments]
+# Create the environment once, then summarize the single-cell experiment.
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/analyze_h5ad.py data/sciplex3.h5ad
 ```
+
+This writes `results/h5ad_summary/report.md`, overall prevalent-gene counts,
+and CSV count tables for metadata columns such as cell line, drug, and dose.
+Use `--cell-type-column COLUMN` or `--group-by COLUMN` when automatic column
+selection does not match the annotations in the file.
 
 For a notebook:
 
