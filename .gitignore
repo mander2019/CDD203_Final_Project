@@ -4,11 +4,9 @@ data
 results/
 .venv/
 .vscode/
-__pycache__/
+**/__pycache__/
 Final_Project_Instructions.pdf
-presentation/build/
 AGENTS.md
-presentation/*.pdf
 *.log
 *.aux
 *.nav
@@ -22,3 +20,4 @@ presentation/*.pdf
 *.ps
 *.bbl
 *.blg
+presentation/
