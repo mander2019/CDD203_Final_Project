@@ -1,12 +1,22 @@
+# Operating system files
 .DS_Store
+
+# Large project data and generated analysis results
 data
 *.h5ad
 results/
+
+# Local development configuration
 .venv/
 .vscode/
 **/__pycache__/
-Final_Project_Instructions.pdf
 AGENTS.md
+
+# Course materials
+Final_Project_Instructions.pdf
+
+# Presentation files and LaTeX build artifacts
+presentation/
 *.log
 *.aux
 *.nav
@@ -20,4 +30,3 @@ AGENTS.md
 *.ps
 *.bbl
 *.blg
-presentation/

@@ -1,12 +1,8 @@
-# [Project Title]
+# [Project Title] - Matthew Anderson
 
 > [One-sentence description of the drug discovery/development problem and what this project does.]
 
 **CDD203 Final Project** · [Fall 2026]
-
-## Team
-
-- Matthew Anderson
 
 ## Project Overview
 
