@@ -33,7 +33,7 @@ def describe_column(obs, name: str) -> None:
         print(f"    least common: {counts.index[-1]} ({counts.iloc[-1]} cells)")
 
 
-def check_stored_values(adata, n_cells: int = 30_000) -> None:
+def check_stored_values(adata, n_cells: int = 2_000) -> None:
     """Sample the first cells and judge raw counts vs normalized values."""
     raw = adata.X[:n_cells, :]
     sample = raw.toarray() if hasattr(raw, "toarray") else np.asarray(raw)

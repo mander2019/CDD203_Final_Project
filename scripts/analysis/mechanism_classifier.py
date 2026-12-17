@@ -59,8 +59,13 @@ from sklearn.metrics import (
     ConfusionMatrixDisplay,
     accuracy_score,
     balanced_accuracy_score,
+    cohen_kappa_score,
     confusion_matrix,
     f1_score,
+    log_loss,
+    precision_score,
+    recall_score,
+    top_k_accuracy_score,
 )
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
@@ -145,13 +150,15 @@ def run_cv(X, y, drugs, folds, models, class_names):
     for name, model in models.items():
         oof_pred = np.empty(len(y), dtype=object)
         oof_proba = np.zeros((len(y), len(class_names)))
-        for test_drugs in folds:
+        fold_id = np.full(len(y), -1, dtype=int)
+        for fold_no, test_drugs in enumerate(folds):
             test_idx = np.array([d in test_drugs for d in drugs])
             train_idx = ~test_idx
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 model_clone = _clone(model)
                 model_clone.fit(X[train_idx], y[train_idx])
+            fold_id[test_idx] = fold_no
             oof_pred[test_idx] = model_clone.predict(X[test_idx])
             proba = model_clone.predict_proba(X[test_idx])
             for j, cls in enumerate(model_clone.classes_):
@@ -159,7 +166,7 @@ def run_cv(X, y, drugs, folds, models, class_names):
         results[name] = {
             "oof_pred": oof_pred,
             "oof_proba": oof_proba,
-            "metrics": metrics_from_oof(y, oof_pred, class_names),
+            "metrics": metrics_from_oof(y, oof_pred, oof_proba, class_names, fold_id),
             "confusion": confusion_matrix(y, oof_pred, labels=class_names).tolist(),
         }
     return results
@@ -171,19 +178,76 @@ def _clone(model):
     return clone(model)
 
 
-def metrics_from_oof(y_true, y_pred, class_names):
+def _fold_stats(values):
+    """Mean, sd, and approximate 95% CI across CV folds (small n, so rough)."""
+    values = np.asarray(values, dtype=float)
+    sd = float(values.std(ddof=1)) if len(values) > 1 else 0.0
+    half = 1.96 * sd / np.sqrt(len(values)) if len(values) > 1 else 0.0
+    return {
+        "per_fold": [float(v) for v in values],
+        "mean": float(values.mean()),
+        "sd": sd,
+        "ci95": [float(values.mean() - half), float(values.mean() + half)],
+    }
+
+
+def metrics_from_oof(y_true, y_pred, y_proba, class_names, fold_id):
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+    class_index = {cls: i for i, cls in enumerate(class_names)}
+    y_idx = np.array([class_index[v] for v in y_true])
+    one_hot = np.zeros_like(y_proba)
+    one_hot[np.arange(len(y_idx)), y_idx] = 1.0
+    # Calibration: bin rows by top-label confidence, compare bin accuracy
+    # with mean confidence. ECE is the weighted mean absolute gap.
+    conf = y_proba.max(axis=1)
+    correct = (y_pred == y_true).astype(float)
+    ece, bins = 0.0, []
+    for lo in np.arange(0.0, 1.0, 0.1):
+        in_bin = (conf >= lo) & (conf < lo + 0.1 if lo < 0.9 else conf <= 1.0)
+        if in_bin.sum():
+            gap = abs(correct[in_bin].mean() - conf[in_bin].mean())
+            ece += gap * in_bin.mean()
+            bins.append({
+                "bin_lo": float(lo), "n": int(in_bin.sum()),
+                "mean_confidence": float(conf[in_bin].mean()),
+                "accuracy": float(correct[in_bin].mean()),
+            })
+    fold_acc, fold_f1 = [], []
+    for fold_no in sorted(set(fold_id.tolist())):
+        in_fold = fold_id == fold_no
+        fold_acc.append(accuracy_score(y_true[in_fold], y_pred[in_fold]))
+        fold_f1.append(f1_score(y_true[in_fold], y_pred[in_fold],
+                                 average="macro", zero_division=0))
+    per_class = lambda scores: {
+        cls: float(v) for cls, v in zip(class_names, scores)
+    }
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
         "macro_f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
-        "per_class_f1": {
-            cls: float(v)
-            for cls, v in zip(
-                class_names,
-                f1_score(
-                    y_true, y_pred, labels=class_names, average=None, zero_division=0
-                ),
-            )
+        "weighted_f1": float(f1_score(y_true, y_pred, average="weighted", zero_division=0)),
+        "cohen_kappa": float(cohen_kappa_score(y_true, y_pred)),
+        "top2_accuracy": float(top_k_accuracy_score(
+            y_true, y_proba, k=2, labels=class_names))
+        if len(class_names) > 2 else None,
+        "top3_accuracy": float(top_k_accuracy_score(
+            y_true, y_proba, k=3, labels=class_names))
+        if len(class_names) > 3 else None,
+        "log_loss": float(log_loss(y_true, y_proba, labels=class_names)),
+        "brier_score": float(np.mean(np.sum((y_proba - one_hot) ** 2, axis=1))),
+        "calibration_ece": float(ece),
+        "calibration_bins": bins,
+        "fold_accuracy": _fold_stats(fold_acc),
+        "fold_macro_f1": _fold_stats(fold_f1),
+        "per_class_precision": per_class(precision_score(
+            y_true, y_pred, labels=class_names, average=None, zero_division=0)),
+        "per_class_recall": per_class(recall_score(
+            y_true, y_pred, labels=class_names, average=None, zero_division=0)),
+        "per_class_f1": per_class(f1_score(
+            y_true, y_pred, labels=class_names, average=None, zero_division=0)),
+        "per_class_support": {
+            cls: int((y_true == cls).sum()) for cls in class_names
         },
     }
 
@@ -577,20 +641,26 @@ def main() -> None:
         "",
         "## Primary: pathway_level_1, grouped 5-fold CV by drug",
         "",
-        "| model | accuracy | balanced accuracy | macro F1 |",
-        "|---|---|---|---|",
+        "| model | accuracy | balanced accuracy | macro F1 | kappa | top-3 acc | log loss |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name in ["logreg", "rf", "mlp", "logreg_comb", "rf_comb", "mlp_comb"]:
         m = all_primary[name]["metrics"]
         lines.append(
-            f"| {name} | {m['accuracy']:.3f} | {m['balanced_accuracy']:.3f} | {m['macro_f1']:.3f} |"
+            f"| {name} | {m['accuracy']:.3f} | {m['balanced_accuracy']:.3f} | {m['macro_f1']:.3f} | "
+            f"{m['cohen_kappa']:.3f} | {m['top3_accuracy']:.3f} | {m['log_loss']:.3f} |"
         )
     for name, res in [("majority", dummy_res), ("logreg_fp", structure), ("rf_fp", structure)]:
         m = res[name]["metrics"]
         lines.append(
-            f"| {name} | {m['accuracy']:.3f} | {m['balanced_accuracy']:.3f} | {m['macro_f1']:.3f} |"
+            f"| {name} | {m['accuracy']:.3f} | {m['balanced_accuracy']:.3f} | {m['macro_f1']:.3f} | "
+            f"{m['cohen_kappa']:.3f} | {m['top3_accuracy']:.3f} | {m['log_loss']:.3f} |"
         )
     lines += [
+        "",
+        "Full metrics (per-class precision/recall/F1/support, weighted F1, "
+        "top-2/top-3 accuracy, Brier score, calibration ECE and bins, "
+        "per-fold accuracy and macro F1 with 95% CIs) are in metrics.json.",
         "",
         "## Sensitivity: all top-dose rows, same genes",
         "",
