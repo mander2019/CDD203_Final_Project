@@ -4,7 +4,7 @@
 
 ### The gap
 
-This project explores the use of single-cell gene expression data in the application of drug repurposing. The fundamental question is 'what drugs regulate unexpected targets?' If those drugs can be identified and investigated, perhaps novel pathways or targets may be identified and have significant biological activity and impact. This dataset, sci-Plex 3, includes gene expression data for three lines of cancer cells treated with 188 drugs at a variety of doses. This puts this data in a prime position to explore dose-dependent expression patterns. Drug repurposing allows for drugs with extant approvals to see expanded usage for additional conditions and patients and is the primary aim of this project.
+This project explores the use of single-cell gene expression data in the application of drug repurposing. The fundamental question is 'what drugs regulate unexpected targets?' If those drugs can be identified and investigated, perhaps novel pathways or targets may be identified and have significant biological activity and impact. This dataset, sci-Plex 3 (Srivatsan et al., Science 2020), includes gene expression data for three lines of cancer cells treated with 188 drugs at a variety of doses. This puts this data in a prime position to explore dose-dependent expression patterns. Drug repurposing allows for drugs with extant approvals to see expanded usage for additional conditions and patients and is the primary aim of this project.
 
 ## Technical Approach
 
